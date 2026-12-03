@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<body>
+<nav th:fragment="navbar" class="navbar">
+    <a class="brand" href="/lobby">
+        <span style="font-size: 1.4rem;">&#9818;</span>
+        <span>Online Chess Arena</span>
+    </a>
+    <div class="nav-links">
+        <a href="/lobby">Arena Lobby</a>
+        <a sec:authorize="isAuthenticated()" href="/profile">My Profile</a>
+        <a sec:authorize="hasRole('ADMIN')" href="/admin">Admin Panel</a>
+        <span sec:authorize="isAuthenticated()" class="badge badge-gold">
+            <span sec:authentication="name">player</span>
+        </span>
+        <form sec:authorize="isAuthenticated()" th:action="@{/logout}" method="post" style="margin:0;">
+            <button type="submit">Logout</button>
+        </form>
+        <a sec:authorize="isAnonymous()" class="btn btn-primary btn-sm" href="/login">Sign In</a>
+        <a sec:authorize="isAnonymous()" class="btn btn-sm" href="/register">Register</a>
+    </div>
+</nav>
+</body>
+</html>

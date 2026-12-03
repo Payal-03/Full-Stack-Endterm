@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="'Game #' + ${matchId} + ' · Online Chess Arena'">Game</title>
+    <link rel="stylesheet" href="/css/arena.css">
+    <script src="/webjars/sockjs-client/sockjs.min.js"></script>
+    <script src="/webjars/stomp-websocket/stomp.min.js"></script>
+    <script src="/js/chess-svg.js"></script>
+    <script src="/js/arena-audio.js"></script>
+    <script src="/js/eval-chart.js"></script>
+    <script src="/js/chess-board.js"></script>
+</head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+
+<div class="container">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <a href="/lobby" class="btn btn-sm">&larr; Lobby</a>
+            <span id="game-status-banner" class="badge badge-gold">Loading...</span>
+            <span id="ws-status" class="badge">Connecting...</span>
+            <span id="toast-msg" style="font-size:0.88rem; font-weight:600;"></span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px;">
+            <select id="theme-select" style="width:auto; padding:6px 10px;">
+                <option value="">Obsidian &amp; Ivory</option>
+                <option value="theme-walnut">Royal Walnut</option>
+                <option value="theme-emerald">Emerald Tournament</option>
+            </select>
+            <button id="btn-flip" class="btn btn-sm" type="button">Flip Board</button>
+            <a class="btn btn-sm" th:href="@{'/api/games/' + ${matchId} + '/pgn'}">Export PGN</a>
+        </div>
+    </div>
+
+    <div class="arena-layout">
+        <!-- Fixed-Square Chessboard + Live Eval Bar + Clocks -->
+        <div class="board-stage">
+            <div class="eval-bar-outer" title="Evaluation Advantage (White vs Black)">
+                <div id="eval-bar-white" class="eval-bar-white"></div>
+            </div>
+            <div class="board-shell">
+                <div id="top-player-bar" class="player-bar"></div>
+                <div id="chessboard" class="chessboard"></div>
+                <div id="bottom-player-bar" class="player-bar"></div>
+            </div>
+        </div>
+
+        <!-- Side Panel: Result Summary, Actions, Move History, Evaluation Chart -->
+        <div class="arena-sidepanel" style="display:flex; flex-direction:column; gap:16px;">
+            <div id="result-banner" class="result-banner">
+                <div id="result-title" style="font-weight:800; font-size:1.05rem; color:var(--accent);"></div>
+                <div id="result-subtitle" style="font-size:0.86rem; color:var(--muted); margin-top:4px;"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h3>Match Controls &amp; Moves</h3>
+                    <div style="display:flex; gap:6px;">
+                        <button id="btn-draw-offer" class="btn btn-sm" type="button" style="display:none;">Offer Draw</button>
+                        <button id="btn-draw-accept" class="btn btn-sm btn-success" type="button" style="display:none;">Accept Draw</button>
+                        <button id="btn-resign" class="btn btn-sm btn-danger" type="button" style="display:none;">Resign</button>
+                    </div>
+                </div>
+
+                <div id="move-list" class="move-list"></div>
+
+                <div style="display:flex; gap:8px; margin-top:10px; justify-content:center;">
+                    <button id="btn-first" class="btn btn-sm" type="button" title="Start Position">|&lt;</button>
+                    <button id="btn-prev" class="btn btn-sm" type="button" title="Previous Move">&lt;</button>
+                    <button id="btn-next" class="btn btn-sm" type="button" title="Next Move">&gt;</button>
+                    <button id="btn-last" class="btn btn-sm" type="button" title="Latest Position">&gt;| Live</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h3>Per-Move Evaluation Chart</h3>
+                    <button id="btn-analyze" class="btn btn-sm btn-primary" type="button">Run Analysis</button>
+                </div>
+                <div id="eval-chart-box"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Pawn Promotion Modal -->
+<div id="promo-modal" class="promo-modal">
+    <div class="promo-box">
+        <h3 style="margin:0;">Choose Promotion Piece</h3>
+        <div id="promo-choices" class="promo-choices"></div>
+    </div>
+</div>
+
+<script th:inline="javascript">
+    const initialState = /*[[${initialGameState}]]*/ null;
+    if (initialState) {
+        window.ChessArenaBoard.init(initialState);
+    }
+</script>
+</body>
+</html>

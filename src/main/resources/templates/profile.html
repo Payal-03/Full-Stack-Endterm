@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${profile.displayName} + ' · Profile'">Player Profile</title>
+    <link rel="stylesheet" href="/css/arena.css">
+</head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+
+<div class="container">
+    <div class="card" style="margin-bottom:20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+            <div>
+                <h1 style="margin:0;" th:text="${profile.displayName}">Player</h1>
+                <div style="color:var(--muted); font-size:0.9rem;">
+                    @<span th:text="${profile.username}">user</span> · <span th:text="${profile.role}">PLAYER</span>
+                </div>
+            </div>
+            <div style="display:flex; gap:14px; align-items:center;">
+                <div class="badge badge-gold" style="font-size:1.1rem; padding:6px 14px;">
+                    Elo: <span th:text="${profile.rating}">1200</span>
+                </div>
+                <div class="badge" th:text="'Games: ' + ${profile.gamesPlayed}">0</div>
+                <div class="badge badge-green" th:text="'W: ' + ${profile.wins}">0</div>
+                <div class="badge" th:text="'D: ' + ${profile.draws}">0</div>
+                <div class="badge badge-red" th:text="'L: ' + ${profile.losses}">0</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid-2">
+        <div class="card">
+            <h2>Rating History</h2>
+            <div id="rating-chart-box"></div>
+            <table style="margin-top:12px;">
+                <thead>
+                <tr><th>Match</th><th>Before</th><th>After</th><th>Delta</th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="r : ${profile.ratingHistory}">
+                    <td><a th:href="@{'/games/' + ${r.matchId}}" th:text="'#' + ${r.matchId}">#1</a></td>
+                    <td th:text="${r.ratingBefore}">1200</td>
+                    <td th:text="${r.ratingAfter}">1216</td>
+                    <td th:style="${r.delta >= 0 ? 'color:#56d364;' : 'color:#ff7b72;'}"
+                        th:text="${(r.delta >= 0 ? '+' : '') + r.delta}">+16</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h2>Recent Matches</h2>
+            <table>
+                <thead>
+                <tr><th>Players</th><th>Time</th><th>Result</th><th>Review</th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="m : ${profile.recentMatches}">
+                    <td th:text="${m.whiteUsername + ' vs ' + m.blackUsername}">a vs b</td>
+                    <td th:text="${m.timeControlCode}">5+0</td>
+                    <td th:text="${m.result}">WHITE_WIN</td>
+                    <td><a class="btn btn-sm" th:href="@{'/games/' + ${m.matchId}}">Replay</a></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script th:inline="javascript">
+    const history = /*[[${profile.ratingHistory}]]*/ [];
+    const box = document.getElementById('rating-chart-box');
+    if (history.length === 0) {
+        box.innerHTML = '<div style="color:var(--muted); padding:12px;">No rated matches completed yet.</div>';
+    } else {
+        const vals = [history[0].ratingBefore, ...history.map(h => h.ratingAfter)];
+        const minV = Math.min(...vals) - 20;
+        const maxV = Math.max(...vals) + 20;
+        const w = 480, h = 130, pad = 18;
+        const pts = vals.map((v, i) => {
+            const x = vals.length === 1 ? w / 2 : pad + (i / (vals.length - 1)) * (w - pad * 2);
+            const y = h - pad - ((v - minV) / Math.max(1, maxV - minV)) * (h - pad * 2);
+            return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(' ');
+        box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="130" style="background:#0d1117;border-radius:8px;border:1px solid var(--border);">
+            <polyline fill="none" stroke="#f0b429" stroke-width="2.5" points="${pts}" />
+        </svg>`;
+    }
+</script>
+</body>
+</html>

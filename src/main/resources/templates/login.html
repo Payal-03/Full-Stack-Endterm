@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In · Online Chess Arena</title>
+    <link rel="stylesheet" href="/css/arena.css">
+</head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+
+<div class="container" style="max-width: 480px; margin-top: 32px;">
+    <div class="card">
+        <h2 style="text-align:center;">Sign In to Chess Arena</h2>
+        <div th:if="${param.error}" style="color:#ff7b72; margin-bottom:12px; text-align:center;">
+            Invalid username/password or account banned.
+        </div>
+        <div th:if="${param.logout}" style="color:#56d364; margin-bottom:12px; text-align:center;">
+            Signed out successfully.
+        </div>
+
+        <form th:action="@{/login}" method="post">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input id="username" name="username" type="text" required placeholder="e.g. alice">
+            </div>
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" required placeholder="Password">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Enter Arena</button>
+        </form>
+
+        <div style="margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px;">
+            <div style="font-size:0.84rem; color:var(--muted); margin-bottom:8px;">
+                Quick Demo Accounts (for 2-client match & role demo):
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm" onclick="fillDemo('alice','pass123')">Alice (Player 1450)</button>
+                <button type="button" class="btn btn-sm" onclick="fillDemo('bob','pass123')">Bob (Player 1420)</button>
+                <button type="button" class="btn btn-sm" onclick="fillDemo('carol','pass123')">Carol (Player 1610)</button>
+                <button type="button" class="btn btn-sm" onclick="fillDemo('spectator','pass123')">Spectator</button>
+                <button type="button" class="btn btn-sm" onclick="fillDemo('admin','admin123')">Admin</button>
+            </div>
+        </div>
+
+        <p style="text-align:center; margin-top:16px; font-size:0.88rem; color:var(--muted);">
+            New player? <a href="/register">Create an account</a>
+        </p>
+    </div>
+</div>
+
+<script>
+    function fillDemo(u, p) {
+        document.getElementById('username').value = u;
+        document.getElementById('password').value = p;
+    }
+</script>
+</body>
+</html>

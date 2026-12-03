@@ -1,0 +1,14 @@
+# Maven & IDE
+target/
+.idea/
+*.iml
+.vscode/
+
+# Local DB & Env
+data/
+*.mv.db
+*.trace.db
+.env
+
+# Logs
+*.log

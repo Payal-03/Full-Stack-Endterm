@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel · Online Chess Arena</title>
+    <link rel="stylesheet" href="/css/arena.css">
+</head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+
+<div class="container">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
+        <h1 style="margin:0;">Arena Arbiter / Admin Panel</h1>
+        <div style="display:flex; gap:10px;">
+            <span class="badge badge-gold" th:text="'Queue: ' + ${queueSize}">Queue: 0</span>
+            <span class="badge" th:text="${externalStockfish ? 'Stockfish UCI Active' : 'Built-in StockfishSim Active'}"></span>
+        </div>
+    </div>
+
+    <div class="grid-2">
+        <div class="card">
+            <h2>Registered Accounts</h2>
+            <table>
+                <thead>
+                <tr><th>User</th><th>Role</th><th>Elo</th><th>Status</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="p : ${players}">
+                    <td th:text="${p.username}">alice</td>
+                    <td th:text="${p.role}">PLAYER</td>
+                    <td th:text="${p.rating}">1450</td>
+                    <td th:text="${p.banned ? 'BANNED' : 'ACTIVE'}">ACTIVE</td>
+                    <td>
+                        <button type="button" class="btn btn-sm btn-danger"
+                                th:onclick="'toggleBan(' + ${p.id} + ')'"
+                                th:text="${p.banned ? 'Unban' : 'Ban'}">Ban</button>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h2>Matches Moderation</h2>
+            <table>
+                <thead>
+                <tr><th>ID</th><th>Players</th><th>Status</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                <tr th:each="m : ${matches}">
+                    <td th:text="${'#' + m.id}">#1</td>
+                    <td th:text="${(m.whitePlayer != null ? m.whitePlayer.username : 'AI') + ' vs ' + (m.blackPlayer != null ? m.blackPlayer.username : 'AI')}">a vs b</td>
+                    <td th:text="${m.status}">IN_PROGRESS</td>
+                    <td>
+                        <button th:if="${m.status.name() == 'IN_PROGRESS'}" type="button"
+                                class="btn btn-sm btn-danger"
+                                th:onclick="'abortMatch(' + ${m.id} + ')'">Abort</button>
+                        <a class="btn btn-sm" th:href="@{'/games/' + ${m.id}}">Inspect</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    async function toggleBan(id) {
+        await fetch(`/api/admin/players/${id}/toggle-ban`, { method: 'POST' });
+        window.location.reload();
+    }
+    async function abortMatch(id) {
+        await fetch(`/api/admin/games/${id}/abort`, { method: 'POST' });
+        window.location.reload();
+    }
+</script>
+</body>
+</html>

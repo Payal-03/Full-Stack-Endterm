@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arena Dashboard · Online Chess Arena</title>
+    <link rel="stylesheet" href="/css/arena.css">
+    <script src="/webjars/sockjs-client/sockjs.min.js"></script>
+    <script src="/webjars/stomp-websocket/stomp.min.js"></script>
+</head>
+<body>
+<div th:replace="~{fragments/navbar :: navbar}"></div>
+
+<div class="container">
+    <!-- Hero Banner + Live Player KPIs -->
+    <div class="hero-banner">
+        <div>
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                <span class="badge badge-gold">Real-Time STOMP Arena</span>
+                <span class="badge badge-green" th:text="${#lists.size(liveMatches) + ' Live Match(es)'}">0 Live</span>
+                <span class="badge badge-blue"
+                      th:text="${externalStockfish ? 'Stockfish UCI Ready' : '6-Level AI Engine Ready'}">Engine Ready</span>
+            </div>
+            <h1 class="hero-title">Play Rated Chess. Challenge Stockfish AI.</h1>
+            <p class="hero-sub">
+                Authoritative server clocks, instant rating-band matchmaking, six Stockfish practice levels,
+                per-move centipawn evaluation charts, and one-click PGN export.
+            </p>
+            <div sec:authorize="isAnonymous()" style="display:flex; gap:10px; flex-wrap:wrap;">
+                <a class="btn btn-primary" href="/login">Sign In to Play</a>
+                <a class="btn" href="/register">Create Account</a>
+                <a class="btn" href="/games/1">Inspect Sample Replay</a>
+            </div>
+            <div sec:authorize="isAuthenticated()" style="display:flex; gap:10px; flex-wrap:wrap;">
+                <a class="btn btn-primary" href="#matchmaking-card">Quick Rated Match</a>
+                <a class="btn btn-success" href="#practice-card">Play Stockfish AI</a>
+                <a class="btn" href="/profile">My Rating History</a>
+            </div>
+        </div>
+
+        <!-- KPI Strip -->
+        <div sec:authorize="isAuthenticated()" class="kpi-strip" th:if="${currentPlayer != null}">
+            <div class="kpi-box">
+                <div class="kpi-val" th:text="${currentPlayer.rating}">1200</div>
+                <div class="kpi-label">Elo Rating</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-val" style="color:#56d364;" th:text="${currentPlayer.wins}">0</div>
+                <div class="kpi-label">Wins</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-val" style="color:#79c0ff;" th:text="${currentPlayer.draws}">0</div>
+                <div class="kpi-label">Draws</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-val" style="color:#ff7b72;" th:text="${currentPlayer.losses}">0</div>
+                <div class="kpi-label">Losses</div>
+            </div>
+        </div>
+        <div sec:authorize="isAnonymous()" class="kpi-strip">
+            <div class="kpi-box">
+                <div class="kpi-val">7</div>
+                <div class="kpi-label">Time Controls</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-val">6</div>
+                <div class="kpi-label">AI Tiers</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-val" th:text="${#lists.size(leaderboard)}">3</div>
+                <div class="kpi-label">Ranked Players</div>
+            </div>
+            <div class="kpi-box">
+                <div class="kpi-val" th:text="${queueSize}">0</div>
+                <div class="kpi-label">In Queue</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Play Modes: Matchmaking & 6-Level AI -->
+    <div class="grid-2" style="margin-bottom:22px;">
+        <!-- Rated Matchmaking Card -->
+        <div id="matchmaking-card" class="card">
+            <div class="card-header">
+                <h2>&#9876; Rated Online Matchmaking</h2>
+                <span class="badge badge-gold">Elo Rated</span>
+            </div>
+            <p style="color:var(--muted); font-size:0.88rem; margin-top:0; margin-bottom:14px;">
+                Pick a time control to enter the live rating queue. Both players redirect automatically when paired.
+            </p>
+            <div sec:authorize="hasAnyRole('PLAYER', 'ADMIN')">
+                <label>Select Time Control</label>
+                <div id="mm-tc-grid" class="tc-grid">
+                    <button type="button" class="tc-pill"
+                            th:each="tc, stat : ${timeControls}"
+                            th:classappend="${tc.code == '5+0' ? 'active' : ''}"
+                            th:attr="data-code=${tc.code}">
+                        <span class="tc-code" th:text="${tc.code}">5+0</span>
+                        <span class="tc-cat" th:text="${#strings.substringBefore(tc.label, ' ')}">Blitz</span>
+                    </button>
+                </div>
+                <input type="hidden" id="mm-timecontrol" value="5+0">
+
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                    <button id="btn-find-match" class="btn btn-primary" type="button" style="flex:1;">
+                        Find Rated Opponent
+                    </button>
+                    <button id="btn-cancel-match" class="btn btn-danger" type="button" style="display:none; flex:1;">
+                        Cancel Search
+                    </button>
+                </div>
+                <div id="mm-status" style="font-size:0.86rem; color:var(--accent); margin-top:10px; min-height:20px;"></div>
+            </div>
+            <div sec:authorize="isAnonymous()" style="background:#0d121c; border:1px solid var(--border); border-radius:10px; padding:14px; font-size:0.88rem; color:var(--muted);">
+                Sign in with two accounts (e.g. <code>alice</code> and <code>bob</code>) in separate windows to play a live rated match.
+                <div style="margin-top:10px;">
+                    <a class="btn btn-primary btn-sm" href="/login">Go to Sign In</a>
+                </div>
+            </div>
+            <div sec:authorize="hasRole('SPECTATOR')" style="background:#0d121c; border:1px solid var(--border); border-radius:10px; padding:14px; font-size:0.88rem; color:var(--muted);">
+                Signed in as <strong>Spectator</strong>. Pick any live match below to watch moves and clocks in real time.
+            </div>
+        </div>
+
+        <!-- 6 Stockfish Practice Levels Card -->
+        <div id="practice-card" class="card">
+            <div class="card-header">
+                <h2>&#9881; Practice vs Stockfish AI</h2>
+                <span class="badge badge-green">6 Skill Levels</span>
+            </div>
+            <p style="color:var(--muted); font-size:0.88rem; margin-top:0; margin-bottom:12px;">
+                Choose your sparring engine strength (800–2400 Elo), side, and clock.
+            </p>
+            <div sec:authorize="hasAnyRole('PLAYER', 'ADMIN')">
+                <div id="ai-level-grid" class="ai-level-grid">
+                    <button type="button" class="ai-card" data-level="1">
+                        <div class="ai-card-title">L1 · Beginner</div>
+                        <div class="ai-card-elo">~800 Elo</div>
+                    </button>
+                    <button type="button" class="ai-card" data-level="2">
+                        <div class="ai-card-title">L2 · Casual</div>
+                        <div class="ai-card-elo">~1100 Elo</div>
+                    </button>
+                    <button type="button" class="ai-card active" data-level="3">
+                        <div class="ai-card-title">L3 · Club</div>
+                        <div class="ai-card-elo">~1400 Elo</div>
+                    </button>
+                    <button type="button" class="ai-card" data-level="4">
+                        <div class="ai-card-title">L4 · Tactical</div>
+                        <div class="ai-card-elo">~1700 Elo</div>
+                    </button>
+                    <button type="button" class="ai-card" data-level="5">
+                        <div class="ai-card-title">L5 · Expert</div>
+                        <div class="ai-card-elo">~2000 Elo</div>
+                    </button>
+                    <button type="button" class="ai-card" data-level="6">
+                        <div class="ai-card-title">L6 · Master</div>
+                        <div class="ai-card-elo">~2400 Elo</div>
+                    </button>
+                </div>
+                <input type="hidden" id="ai-level" value="3">
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+                    <div>
+                        <label>Your Side</label>
+                        <select id="ai-color">
+                            <option value="WHITE">Play White</option>
+                            <option value="BLACK">Play Black</option>
+                            <option value="RANDOM">Random</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Clock</label>
+                        <select id="ai-tc">
+                            <option th:each="tc : ${timeControls}" th:value="${tc.code}" th:text="${tc.label}" th:selected="${tc.code == '5+0'}"></option>
+                        </select>
+                    </div>
+                </div>
+                <button id="btn-start-ai" class="btn btn-success" type="button" style="width:100%;">
+                    Launch AI Practice Match
+                </button>
+            </div>
+            <div sec:authorize="isAnonymous()" style="background:#0d121c; border:1px solid var(--border); border-radius:10px; padding:14px; font-size:0.88rem; color:var(--muted);">
+                Sign in as a Player to challenge any of the 6 Stockfish AI levels.
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Split: Live/Recent Games + Leaderboard -->
+    <div class="dashboard-split">
+        <div class="card">
+            <div class="card-header">
+                <h2>Live &amp; Recent Arena Matches</h2>
+                <span class="badge" th:text="${#lists.size(recentMatches) + ' Matches'}">0</span>
+            </div>
+            <table>
+                <thead>
+                <tr>
+                    <th>Players</th>
+                    <th>Time</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="m : ${recentMatches}">
+                    <td>
+                        <strong th:text="${m.whitePlayer != null ? m.whitePlayer.username : 'Stockfish L' + m.aiLevel}">white</strong>
+                        <span style="color:var(--muted);">vs</span>
+                        <strong th:text="${m.blackPlayer != null ? m.blackPlayer.username : 'Stockfish L' + m.aiLevel}">black</strong>
+                    </td>
+                    <td><span class="badge" th:text="${m.timeControlCode}">5+0</span></td>
+                    <td>
+                        <span class="badge"
+                              th:classappend="${m.status.name() == 'IN_PROGRESS' ? 'badge-green' : 'badge-gold'}"
+                              th:text="${m.status.name() == 'IN_PROGRESS' ? 'LIVE' : m.result.pgnResult}">LIVE</span>
+                    </td>
+                    <td style="display:flex; gap:6px;">
+                        <a class="btn btn-sm"
+                           th:classappend="${m.status.name() == 'IN_PROGRESS' ? 'btn-success' : ''}"
+                           th:href="@{'/games/' + ${m.id}}"
+                           th:text="${m.status.name() == 'IN_PROGRESS' ? 'Watch / Play' : 'Replay &amp; Eval'}">Open</a>
+                        <a class="btn btn-sm" th:href="@{'/api/games/' + ${m.id} + '/pgn'}">PGN</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h2>Top Rated Leaderboard</h2>
+                <span class="badge badge-gold">Elo Standings</span>
+            </div>
+            <table>
+                <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Player</th>
+                    <th>Elo</th>
+                    <th>W / D / L</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="p, stat : ${leaderboard}">
+                    <td>
+                        <span class="rank-pill"
+                              th:classappend="${stat.index == 0 ? 'rank-1' : (stat.index == 1 ? 'rank-2' : (stat.index == 2 ? 'rank-3' : ''))}"
+                              th:text="${stat.index + 1}">1</span>
+                    </td>
+                    <td>
+                        <a th:href="@{'/players/' + ${p.username}}" th:text="${p.displayName}" style="font-weight:600;">Alice</a>
+                    </td>
+                    <td><strong style="color:var(--accent);" th:text="${p.rating}">1450</strong></td>
+                    <td style="color:var(--muted);" th:text="${p.wins + ' / ' + p.draws + ' / ' + p.losses}">0 / 0 / 0</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script th:inline="javascript">
+    const currentUsername = /*[[${currentPlayer != null ? currentPlayer.username : null}]]*/ null;
+    let pollTimer = null;
+
+    // Pill selectors for Time Control & AI Level
+    document.querySelectorAll('#mm-tc-grid .tc-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+            document.querySelectorAll('#mm-tc-grid .tc-pill').forEach(p => p.classList.remove('active'));
+            pill.classList.add('active');
+            document.getElementById('mm-timecontrol').value = pill.getAttribute('data-code');
+        });
+    });
+
+    document.querySelectorAll('#ai-level-grid .ai-card').forEach(card => {
+        card.addEventListener('click', () => {
+            document.querySelectorAll('#ai-level-grid .ai-card').forEach(c => c.classList.remove('active'));
+            card.classList.add('active');
+            document.getElementById('ai-level').value = card.getAttribute('data-level');
+        });
+    });
+
+    if (currentUsername) {
+        try {
+            const sock = new SockJS('/ws');
+            const stomp = Stomp.over(sock);
+            stomp.debug = null;
+            stomp.connect({}, () => {
+                stomp.subscribe(`/topic/matchmaking/${currentUsername}`, (msg) => {
+                    const data = JSON.parse(msg.body);
+                    if (data.status === 'MATCHED' && data.matchId) {
+                        window.location.href = `/games/${data.matchId}`;
+                    }
+                });
+            });
+        } catch (_) {}
+    }
+
+    document.getElementById('btn-find-match')?.addEventListener('click', async () => {
+        const tc = document.getElementById('mm-timecontrol').value;
+        const res = await fetch('/api/matchmaking', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ timeControlCode: tc })
+        });
+        const data = await res.json();
+        if (data.status === 'MATCHED' && data.matchId) {
+            window.location.href = `/games/${data.matchId}`;
+            return;
+        }
+        document.getElementById('btn-find-match').style.display = 'none';
+        document.getElementById('btn-cancel-match').style.display = 'inline-flex';
+        document.getElementById('mm-status').textContent = data.message || 'Queued...';
+
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = setInterval(async () => {
+            const st = await (await fetch('/api/matchmaking/status')).json();
+            if (st.status === 'MATCHED' && st.matchId) {
+                clearInterval(pollTimer);
+                window.location.href = `/games/${st.matchId}`;
+            } else {
+                document.getElementById('mm-status').textContent = st.message || 'Searching...';
+            }
+        }, 1200);
+    });
+
+    document.getElementById('btn-cancel-match')?.addEventListener('click', async () => {
+        await fetch('/api/matchmaking', { method: 'DELETE' });
+        if (pollTimer) clearInterval(pollTimer);
+        document.getElementById('btn-find-match').style.display = 'inline-flex';
+        document.getElementById('btn-cancel-match').style.display = 'none';
+        document.getElementById('mm-status').textContent = '';
+    });
+
+    document.getElementById('btn-start-ai')?.addEventListener('click', async () => {
+        const res = await fetch('/api/practice', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                aiLevel: parseInt(document.getElementById('ai-level').value, 10),
+                color: document.getElementById('ai-color').value,
+                timeControlCode: document.getElementById('ai-tc').value
+            })
+        });
+        const data = await res.json();
+        if (data.matchId) {
+            window.location.href = `/games/${data.matchId}`;
+        }
+    });
+</script>
+</body>
+</html>
